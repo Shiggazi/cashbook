@@ -1,9 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ledgerleaf · Cash books</title>
-<meta name="theme-color" content="#102e72"><style>:root{accent-color:#1858c5}:focus-visible{outline:3px solid #609df5;outline-offset:2px}header{background:linear-gradient(105deg,#102e72,#164db5);box-shadow:0 3px 14px #133b811c}aside,article{box-shadow:0 5px 16px #12388109}nav button.minus{background:#fff1f2;border:1px solid #f4cbd1;color:#a7273b}header #account{color:#15419a}button:disabled{opacity:.45;cursor:default}dialog{overflow-wrap:anywhere}
+<meta name="theme-color" content="#102e72"><style>[hidden]{display:none!important}#gate{max-width:445px;margin:12vh auto;padding:32px;text-align:center;background:white;border:1px solid #dae4f5;border-radius:20px;box-shadow:0 12px 40px #12388112}#gate p{color:#516582}#gate .row{justify-content:center}#gate strong{display:block;color:#1858c5;font-size:40px;margin-bottom:18px}:root{accent-color:#1858c5}:focus-visible{outline:3px solid #609df5;outline-offset:2px}header{background:linear-gradient(105deg,#102e72,#164db5);box-shadow:0 3px 14px #133b811c}aside,article{box-shadow:0 5px 16px #12388109}nav button.minus{background:#fff1f2;border:1px solid #f4cbd1;color:#a7273b}header #account{color:#15419a}button:disabled{opacity:.45;cursor:default}dialog{overflow-wrap:anywhere}
 *{box-sizing:border-box}body{margin:0;background:#f3f7fd;color:#142744;font:15px system-ui}header,nav,section,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{color:white;padding:18px 5%}strong{font-size:22px;letter-spacing:-1px}header strong:before{content:'◩';color:#82c7ff;margin-right:9px}main{max-width:1190px;margin:auto;padding:32px 4%}button,input,select{font:inherit;color:inherit;border:1px solid #cfdbed;background:white;border-radius:9px;padding:10px 13px;min-width:0;max-width:100%}button{font-weight:600;cursor:pointer;color:#143977}button:hover{filter:brightness(.94)}.in{color:#1858c5}.out{color:#bd4435}.primary,.minus{background:#1858c5;color:white;border:0;padding:12px 20px}.minus{background:#b44439}h1{font-size:28px;letter-spacing:-1px;margin:0}nav{margin:22px 0}article,aside,dialog{background:white;border:1px solid #dae4f5;border-radius:16px;overflow:auto}article{flex:1;padding:23px;min-width:160px}article:first-child{background:linear-gradient(120deg,#113889,#2164d8);color:white}article b{display:block;font-size:clamp(21px,3vw,32px);letter-spacing:-1px;margin:12px 0 0}small,label,th{font-size:13px;color:#516582}aside{margin:20px 0}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:15px;border-bottom:1px solid #edf0f0}th{background:#f6f9ff}td:last-child,th:last-child{text-align:right}td{max-width:350px;white-space:normal;overflow-wrap:anywhere}tbody tr:hover{background:#edf5ff}dialog{width:min(490px,95vw);color:inherit;padding:25px}dialog::backdrop{background:#091c4466}label{display:block;margin:12px 0}label input,label select{display:block;width:100%;font-size:16px;color:#142744;margin-top:4px}h2{margin:0 0 16px}.grow{flex:1}footer{margin-top:24px}#filters{padding:15px}#filters>*{font-size:14px}#filters input[type=search]{min-width:150px}p{line-height:1.5}header small{color:#dbeafe}@media(max-width:640px){article:first-child{flex-basis:100%}article{padding:13px;min-width:125px}nav .grow{flex-basis:100%}td,th{padding:10px}main{padding:15px 3%}}@media print{button,footer,#filters,header,dialog{display:none!important}article:first-child{color:black}aside{overflow:visible}td,th{padding:5px}}
 </style>
-<header><strong class="grow">Ledgerleaf</strong><small id="status"></small><button id="account" onclick="account()">Sign in / Create account</button></header>
-<main><div class="row"><select id="business" aria-label="Business"></select><button onclick="add(true)">+ Business</button><button onclick="manage(true)">Manage business</button></div>
+<header><strong class="grow">Ledgerleaf</strong><small id="status"></small><button id="account" hidden onclick="account()">Sign in / Create account</button></header>
+<div id="gate"><strong>◩</strong><h1>Your cash books</h1><p id="message">Checking your session…</p><div class="row" id="choices" hidden><button class="primary" onclick="authForm()">Sign in</button><button onclick="authForm('signup')">Create account</button></div></div>
+<main id="ledger" hidden><div class="row"><select id="business" aria-label="Business"></select><button onclick="add(true)">+ Business</button><button onclick="manage(true)">Manage business</button></div>
 <nav><h1>Cash books</h1><select id="book" aria-label="Book"></select><button onclick="createBook()">+ Book</button><button onclick="manage(false)">Manage book</button><span class="grow"></span><button class="primary" onclick="edit(1)">↙ Cash in</button><button class="minus" onclick="edit(-1)">↗ Cash out</button></nav>
 <section id="summary"></section>
 <aside><div class="row" id="filters"><input class="grow" type="search" placeholder="Search entries…" id="query"><select id="kind"><option value="">All types</option><option value="1">Cash in</option><option value="-1">Cash out</option></select><select id="category"></select><select id="mode"></select><input type="date" id="start" aria-label="From"><input type="date" id="end" aria-label="Until"><button onclick="reset()">Clear</button></div>
@@ -16,9 +17,10 @@ const $=id=>document.getElementById(id), esc=v=>String(v).replaceAll('&','&amp;'
 let session=null,busy=false
 const currency=()=>book().currency||'INR'
 function unit(){return 10**new Intl.NumberFormat('en',{style:'currency',currency:currency()}).resolvedOptions().maximumFractionDigits}
-function money(n){return new Intl.NumberFormat(currency()==='INR'?'en-IN':'en-US',{style:'currency',currency:currency(),currencyDisplay:'code'}).format(n/unit())}
-function currencyMenu(code){return '<label>Currency<select name="currency">'+Intl.supportedValuesOf('currency').map(c=>'<option '+(c===code?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'}
-function createBook(){openForm('<h2>New book</h2><label>Name<input required name="name"></label>'+currencyMenu("USD"),f=>{j=business().books.push({name:f.get('name'),currency:f.get('currency'),entries:[]})-1})}
+function money(n){return new Intl.NumberFormat(currency()==='INR'?'en-IN':'en-US',{style:'currency',currency:currency(),currencyDisplay:currency()==='USD'?'symbol':'code'}).format(n/unit())}
+function currencyLabel(){return currency()==='USD'?'$':currency()}
+function currencyMenu(code){return '<label>Currency<select name="currency">'+Intl.supportedValuesOf('currency').map(c=>'<option value="'+c+'" '+(c===code?'selected':'')+'>'+(c==='USD'?'$ · US Dollar':c)+'</option>').join('')+'</select></label>'}
+function createBook(){if(!canWrite())return;openForm('<h2>New book</h2><label>Name<input required name="name"></label>'+currencyMenu("USD"),f=>{j=business().books.push({name:f.get('name'),currency:f.get('currency'),entries:[]})-1})}
 function status(){
 $('status').textContent=busy?'Syncing…':session?'Cloud · '+session.role:'Only on this device'
 $('account').textContent=session?'Workspace':'Sign in / Create account'
@@ -27,18 +29,18 @@ $('localnote').textContent=session?'Cloud limit 3.5 MB per workspace, including 
 }
 async function request(s,action='read',extra={}){
 let r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workspace:s.owner,version:s.version,action,...extra})})
-if((r.status===401||r.status===403)&&session&&s===session)location.reload()
+if((r.status===401||r.status===403)&&session&&s===session){lock();throw Error('Please sign in again.')}
 if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Cloud unavailable or file too large')
 let result=await r.json();if(!r.ok)throw Error(result.error);return result
 }
 function install(_,result){
-session={...result};data=structuredClone(result.data)||[fresh('My business')];if(!data[i])i=0;if(!business().books[j])j=0;refresh()
+session={...result};$('ledger').hidden=false;$('account').hidden=false;$('gate').hidden=true;sessionStorage.ledgerOwner=result.owner;data=structuredClone(result.data)||[fresh('My business')];if(!data[i])i=0;if(!business().books[j])j=0;refresh()
 }
 async function sync(action,extra){
-if(busy)return
+if(busy||!canWrite())return
 busy=true;document.body.inert=true;status()
 try{let result=await request(session,action,extra);install(null,result)}
-catch(e){data=structuredClone(session.data)||[fresh('My business')];i=j=0;refresh();alert('Change not confirmed. '+e.message)}
+catch(e){if(!session)return;data=structuredClone(session.data)||[fresh('My business')];i=j=0;refresh();alert('Change not confirmed. '+e.message)}
 finally{busy=false;document.body.inert=false;status()}
 }
 function account(){
@@ -68,7 +70,7 @@ $('form').onsubmit=async e=>{
  const r=await request({},change?'otpReset':'forgot',change?{email,otp:$('otp').value,password:$('newPass').value}:{email})
  if(!btn.isConnected)return
  if(r.fallback){authForm('reset');$('email').value=email;$('error').textContent='Email delivery is not configured yet. Use your saved recovery code.';return}
- if(!change)return resetByEmail(email)
+ if(!change)return resetByEmail(email);events.postMessage('password changed')
  openForm('<h2>Password updated</h2><p>Sign in with your new password. All previous sessions have ended.</p><button type="button" id="returnLogin">Sign in</button>')
  $('returnLogin').onclick=()=>authForm()
  }catch(e){err.textContent=e.message}finally{btn.disabled=false}
@@ -91,7 +93,7 @@ let btn=$('submitAuth');btn.disabled=true
 try{
 let result=await request({},mode,{email:$('email').value.trim(),password:$('password').value,recovery:$('recovery')?.value,legacy:$('legacy')?.value.trim()})
 $('form').reset()
-if(result.recovery){
+events.postMessage('account changed');if(result.recovery){
 openForm('<h2>Save your recovery code</h2><p>Store this code in a password manager. You need it if you forget your password. It works once and replaces any earlier code. No email will be sent.</p><p><code id="code">'+esc(result.recovery)+'</code></p><button type="button" id="continue">I saved my code · Continue</button><p id="error"></p>')
 $('continue').onclick=()=>enter('')
 }else await enter(owner)
@@ -102,25 +104,31 @@ async function enter(owner){
 try{let result=await request({owner});i=j=0;install(null,result);reset();$('modal').close()}
 catch(err){if($('error'))$('error').textContent=err.message}
 }
-async function logout(){try{await request({},'logout');location.reload()}catch(e){alert(e.message)}}
+const events=new BroadcastChannel('ledgerleaf-session')
+function lock(){
+ sessionStorage.removeItem('ledgerOwner');$('ledger').hidden=true;$('modal').close();session=null;data=[];shown=[];location.reload()
+}
+events.onmessage=()=>{if(session)lock()}
+async function logout(){try{await request(session,'logout');events.postMessage('logout');lock()}catch(e){if(session)alert(e.message)}}
 function team(){let member=$('member').value.trim(),role=$('role').value;$('modal').close();sync('team',{member,role})}
-function importLocal(){if(!localStorage.ledgerleaf)return alert('No saved local books');if(confirm('Append this browser’s local businesses to the cloud workspace?')){$('modal').close();persist([...(session.data||[]),...JSON.parse(localStorage.ledgerleaf)]);refresh()}}
-setInterval(async()=>{if(!session||busy||document.hidden||$('modal').open)return
+function importLocal(){if(session?.role!=='owner')return;if(!localStorage.ledgerleaf)return alert('No saved local books');if(confirm('Append this browser’s local businesses to the cloud workspace?')){$('modal').close();persist([...(session.data||[]),...JSON.parse(localStorage.ledgerleaf)]);refresh()}}
+setInterval(async()=>{if(!session||busy||document.hidden)return
 let s=session;try{let result=await request(s);if(session===s&&!busy&&!$('modal').open){if(result.version!==s.version)install(null,result);status()}}catch{$('status').textContent='Sync unavailable'}},30000)
 let receipt=''
 async function attach(input){let file=input.files[0];if(!file)return
 if(file.size>700000||!['image/png','image/jpeg','image/webp','application/pdf'].includes(file.type)){input.value='';return alert('Choose a PNG, JPEG, WebP or PDF up to 700 KB')}
 let reader=new FileReader(),btn=$('form').querySelector('.primary');btn.disabled=true
 reader.onload=()=>{if(input.isConnected){receipt=reader.result;$('receiptStatus').textContent='Attached'}};reader.onloadend=()=>btn.disabled=false;reader.readAsDataURL(file)}
-function downloadReceipt(k){let r=entries()[k].receipt;if(typeof r!=='string'||!/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(r))return alert('Invalid attachment')
+function downloadReceipt(k){if(!session)return;let r=entries()[k].receipt;if(typeof r!=='string'||!/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(r))return alert('Invalid attachment')
 let a=document.createElement('a');a.href=r;a.download='receipt.'+r.split(';')[0].split('/')[1];a.click()}
 
 const fresh=name=>({name,books:[{name:'Main book',currency:'USD',entries:[]}]})
-let data=JSON.parse(localStorage.ledgerleaf||'null')||[fresh('My business')],i=0,j=0,shown=[]
+let data=[],i=0,j=0,shown=[]
 const business=()=>data[i],book=()=>business().books[j],entries=()=>book().entries
-function persist(next=data){if(session){data=next;sync("save",{data});return true}try{localStorage.ledgerleaf=JSON.stringify(next);data=next;return true}catch{alert('Unable to save. Browser storage may be full.');location.reload();return false}}
+function canWrite(){return session?.role==='owner'||session?.role==='editor'}
+function persist(next=data){if(!canWrite())return false;data=next;sync('save',{data});return true}
 function opts(list){return list.map((x,k)=>'<option value="'+k+'">'+esc(x.name)+'</option>').join('')}
-function refresh(){
+function refresh(){if(!session)return;
 $('business').innerHTML=opts(data);$('business').value=i;$('book').innerHTML=opts(business().books);$('book').value=j
 for(let [key,title] of [['category','All categories'],['mode','All methods']]){
 let el=$(key),v=el.value;el.innerHTML='<option value="">'+title+'</option>'+[...new Set(entries().map(e=>e[key]))].map(x=>'<option>'+esc(x)+'</option>').join('');el.value=v;if(el.selectedIndex<0)el.selectedIndex=0}
@@ -128,11 +136,11 @@ render()}
 function reset(){for(let el of document.querySelectorAll('#filters input,#filters select'))el.value='';refresh()}
 $('business').onchange=e=>{i=+e.target.value;j=0;reset()};$('book').onchange=e=>{j=+e.target.value;reset()}
 $('filters').oninput=()=>render()
-function add(b){let name=prompt(b?'Business name':'Book name')?.trim();if(!name)return;if(b){i=data.push(fresh(name))-1;j=0}else j=business().books.push({name,currency:"USD",entries:[]})-1;persist();reset()}
-function openForm(html,submit){$('form').innerHTML=html+'<div class="row"><button type="button" onclick="$(\'modal\').close()">Close</button>'+(submit?'<button class="primary">Save</button>':'')+'</div>';$('form').onsubmit=e=>{e.preventDefault();if(submit&&submit(new FormData(e.target))!==false){persist();$('modal').close();refresh()}};$('modal').showModal()}
-function manage(b){let obj=b?business():book();openForm('<h2>Manage '+(b?'business':'book')+'</h2><label>Name<input required name="name" value="'+esc(obj.name)+'"></label>'+(!b&&!entries().length?currencyMenu(currency()):'')+'<p><button type="button" class="out" onclick="removeGroup('+b+')">Delete permanently</button></p>',f=>{if(!f.get('name').trim())return false;obj.name=f.get('name').trim();if(f.has('currency'))obj.currency=f.get('currency')})}
-function removeGroup(b){let a=b?data:business().books;if(a.length===1)return alert('Keep at least one '+(b?'business':'book'));if(confirm('Delete this '+(b?'business':'book')+' and every entry inside it permanently?')){a.splice(b?i:j,1);if(b)i=0;j=0;persist();$('modal').close();reset()}}
-function render(){
+function add(b){if(!canWrite())return;let name=prompt(b?'Business name':'Book name')?.trim();if(!name)return;if(b){i=data.push(fresh(name))-1;j=0}else j=business().books.push({name,currency:"USD",entries:[]})-1;persist();reset()}
+function openForm(html,submit){$('form').innerHTML=html+'<div class="row"><button type="button" onclick="$(\'modal\').close()">Close</button>'+(submit?'<button class="primary">Save</button>':'')+'</div>';$('form').onsubmit=e=>{e.preventDefault();if(canWrite()&&submit&&submit(new FormData(e.target))!==false){persist();$('modal').close();refresh()}};$('modal').showModal()}
+function manage(b){if(!canWrite())return;let obj=b?business():book();openForm('<h2>Manage '+(b?'business':'book')+'</h2><label>Name<input required name="name" value="'+esc(obj.name)+'"></label>'+(!b&&!entries().length?currencyMenu(currency()):'')+'<p><button type="button" class="out" onclick="removeGroup('+b+')">Delete permanently</button></p>',f=>{if(!f.get('name').trim())return false;obj.name=f.get('name').trim();if(f.has('currency'))obj.currency=f.get('currency')})}
+function removeGroup(b){if(!canWrite())return;let a=b?data:business().books;if(a.length===1)return alert('Keep at least one '+(b?'business':'book'));if(confirm('Delete this '+(b?'business':'book')+' and every entry inside it permanently?')){a.splice(b?i:j,1);if(b)i=0;j=0;persist();$('modal').close();reset()}}
+function render(){if(!session)return;
 const val=k=>$(k).value;let bal=0,inc=0,out=0
 shown=entries().map((e,k)=>({...e,k})).sort((a,b)=>a.date.localeCompare(b.date)).filter(e=>{
 bal+=e.amount;e.balance=bal
@@ -141,17 +149,22 @@ if(e.amount>0)inc+=e.amount;else out-=e.amount;return true}).reverse()
 $('summary').innerHTML=[['Book balance',bal,''],['↙ Cash in',inc,'in'],['↗ Cash out',out,'out']].map(([k,v,c])=>'<article class="'+c+'">'+k+'<b>'+money(v)+'</b></article>').join('')
 $('count').textContent=shown.length+' of '+entries().length+' entries · Filtered net '+money(inc-out)+' · Balances include all entries'
 $('rows').innerHTML=shown.map(e=>'<tr><td>'+e.date+'</td><td><b>'+esc(e.party)+'</b><br><small>'+esc(e.note)+'</small>'+(e.receipt?'<br><button onclick="downloadReceipt('+e.k+')">Receipt</button>':'')+'</td><td>'+esc(e.category)+'</td><td>'+esc(e.mode)+'</td><td class="'+(e.amount>0?'in':'out')+'"><b>'+money(e.amount)+'</b></td><td>'+money(e.balance)+'</td><td><button onclick="edit(1,'+e.k+')">Edit</button></td></tr>').join('')||'<tr><td colspan="7" style="text-align:center;padding:55px"><h2>'+(entries().length?'No matches':'Your book is ready')+'</h2>'+(entries().length?'Try clearing the filters.':'Choose Cash in or Cash out to record your first entry.')+'</td></tr>';status()}
-function edit(sign,k){
+function edit(sign,k){if(!canWrite())return;
 let d=new Date(),e=entries()[k]||{date:new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10),amount:0,party:'',note:'',category:'General',mode:'Cash'}
 receipt=e.receipt||'';if(e.amount)sign=Math.sign(e.amount)
-openForm('<h2>'+(e.amount?'Edit entry':sign>0?'Cash in':'Cash out')+'</h2><select name="sign"><option value="1">Cash in</option><option value="-1" '+(sign<0?'selected':'')+'>Cash out</option></select><label>Amount ('+currency()+')<input autofocus required type="number" min="'+1/unit()+'" max="999999999" step="'+1/unit()+'" name="amount" value="'+(Math.abs(e.amount)/unit()||'')+'"></label>'+['date','party','category','mode','note'].map(x=>'<label>'+x.toUpperCase()+'<input name="'+x+'" value="'+esc(e[x])+'" '+(x==='date'?'type="date" max="9999-12-31" required':['category','mode'].includes(x)?'required list="l'+x+'"':'')+'></label><datalist id="l'+x+'">'+[...new Set([...(x==='mode'?['Cash','UPI','Bank','Card']:['Sales','Travel','Supplies','Salary']),...entries().map(t=>t[x])])].map(v=>'<option>'+esc(v)+'</option>').join('')+'</datalist>').join('')+'<label>Receipt · up to 700 KB<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onchange="attach(this)"></label><small id="receiptStatus">'+(receipt?'Attached':'')+'</small> <button type="button" onclick="receipt=\'\';this.previousElementSibling.textContent=\'Removed\';this.form.querySelector(\'[type=file]\').value=\'\'">Clear attachment</button>'+(e.amount?'<p><button type="button" class="out" onclick="erase('+k+')">Delete entry</button></p>':''),f=>{
+openForm('<h2>'+(e.amount?'Edit entry':sign>0?'Cash in':'Cash out')+'</h2><select name="sign"><option value="1">Cash in</option><option value="-1" '+(sign<0?'selected':'')+'>Cash out</option></select><label>Amount ('+currencyLabel()+')<input autofocus required type="number" min="'+1/unit()+'" max="999999999" step="'+1/unit()+'" name="amount" value="'+(Math.abs(e.amount)/unit()||'')+'"></label>'+['date','party','category','mode','note'].map(x=>'<label>'+x.toUpperCase()+'<input name="'+x+'" value="'+esc(e[x])+'" '+(x==='date'?'type="date" max="9999-12-31" required':['category','mode'].includes(x)?'required list="l'+x+'"':'')+'></label><datalist id="l'+x+'">'+[...new Set([...(x==='mode'?['Cash','UPI','Bank','Card']:['Sales','Travel','Supplies','Salary']),...entries().map(t=>t[x])])].map(v=>'<option>'+esc(v)+'</option>').join('')+'</datalist>').join('')+'<label>Receipt · up to 700 KB<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onchange="attach(this)"></label><small id="receiptStatus">'+(receipt?'Attached':'')+'</small> <button type="button" onclick="receipt=\'\';this.previousElementSibling.textContent=\'Removed\';this.form.querySelector(\'[type=file]\').value=\'\'">Clear attachment</button>'+(e.amount?'<p><button type="button" class="out" onclick="erase('+k+')">Delete entry</button></p>':''),f=>{
 let o=Object.fromEntries(f);o.amount=Math.round(o.amount*unit())*o.sign;delete o.sign;if(receipt)o.receipt=receipt;entries()[k??entries().length]=o})}
-function erase(k){if(confirm('Delete entry?')){entries().splice(k,1);persist();$('modal').close();refresh()}}
-function report(){let html='<h2>Filtered report</h2>';for(let key of ['category','mode','party']){let m=new Map;for(let e of shown){let k=e[key]||'Unassigned';m.set(k,(m.get(k)||0)+e.amount)}html+='<h3>Net by '+key+'</h3>'+[...m].map(([k,v])=>'<p>'+esc(k)+' · '+money(v)+'</p>').join('')}openForm(html)}
+function erase(k){if(!canWrite())return;if(confirm('Delete entry?')){entries().splice(k,1);persist();$('modal').close();refresh()}}
+function report(){if(!session)return;let html='<h2>Filtered report</h2>';for(let key of ['category','mode','party']){let m=new Map;for(let e of shown){let k=e[key]||'Unassigned';m.set(k,(m.get(k)||0)+e.amount)}html+='<h3>Net by '+key+'</h3>'+[...m].map(([k,v])=>'<p>'+esc(k)+' · '+money(v)+'</p>').join('')}openForm(html)}
 function saveFile(name,text,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-function csv(){saveFile('entries.csv','\ufeffDate,Party,Note,Category,Method,Amount '+currency()+',Balance '+currency()+'\r\n'+shown.map(e=>[e.date,e.party,e.note,e.category,e.mode,e.amount/unit(),e.balance/unit()].map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":'')+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv')}
-$('restore').onchange=async ev=>{try{let a=JSON.parse(await ev.target.files[0].text()),list=x=>Array.isArray(x)&&x.length>0,str=x=>typeof x==='string'
+function csv(){if(!session)return;saveFile('entries.csv','\ufeffDate,Party,Note,Category,Method,Amount '+currencyLabel()+',Balance '+currencyLabel()+'\r\n'+shown.map(e=>[e.date,e.party,e.note,e.category,e.mode,e.amount/unit(),e.balance/unit()].map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":'')+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n'),'text/csv')}
+$('restore').onchange=async ev=>{if(!canWrite())return;try{let a=JSON.parse(await ev.target.files[0].text()),list=x=>Array.isArray(x)&&x.length>0,str=x=>typeof x==='string'
 if(!list(a)||!a.every(b=>str(b.name)&&list(b.books)&&b.books.every(t=>str(t.name)&&(!t.currency||Intl.supportedValuesOf('currency').includes(t.currency))&&Array.isArray(t.entries)&&t.entries.every(e=>Number.isSafeInteger(e.amount)&&e.amount&&str(e.date)&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&['party','note','category','mode'].every(k=>str(e[k]))))))throw Error()
 if(confirm('Replace all local books with this backup?')&&persist(a)){i=j=0;reset()}}catch{alert('Invalid Ledgerleaf backup')}ev.target.value=''}
-refresh()
+window.addEventListener('pageshow',e=>{if(e.persisted)lock()})
+async function start(){
+ try{install(null,await request({owner:sessionStorage.ledgerOwner||''}))}
+ catch(e){sessionStorage.removeItem('ledgerOwner');$('message').textContent='Sign in to view your books and record cash in or cash out.';$('choices').hidden=false}
+}
+start()
 </script></html>
