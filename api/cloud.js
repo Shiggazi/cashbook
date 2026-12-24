@@ -7,7 +7,8 @@ function valid(data){
  str(t.name)&&(!t.currency||Intl.supportedValuesOf('currency').includes(t.currency))&&Array.isArray(t.entries)&&t.entries.every(e=>
  Number.isSafeInteger(e.amount)&&e.amount!==0&&str(e.date)&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&['party','note','category','mode'].every(k=>str(e[k]))&&(!e.receipt||str(e.receipt)&&/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/.test(e.receipt)))))
 }
-import {randomBytes,scrypt,timingSafeEqual} from 'node:crypto'
+import nodemailer from "nodemailer"
+import {randomInt,randomBytes,scrypt,timingSafeEqual} from 'node:crypto'
 import {promisify} from 'node:util'
 const derive=promisify(scrypt)
 const random=()=>randomBytes(32).toString('hex')
@@ -20,7 +21,9 @@ async function read(path){
 async function write(path,value,tag){
  return put(path,JSON.stringify(value),{access:'private',addRandomSuffix:false,allowOverwrite:!!tag,...(tag?{ifMatch:tag}:{})})
 }
-const mailReady=()=>!!(process.env.RESEND_API_KEY?.trim()&&process.env.RESEND_FROM?.trim())
+const sender=()=>process.env.GMAIL_USER?.trim()
+const appPassword=()=>process.env.GMAIL_APP_PASSWORD?.replace(/\s/g,'')
+const mailReady=()=>!!(sender()?.includes('@')&&appPassword()?.length===16)
 async function forgot(email,res,fail){
  if(!mailReady())return res.json({fallback:true})
  if(!str(email)||email.length>254||!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email))return fail(400,'Enter a valid email address.')
@@ -29,18 +32,26 @@ async function forgot(email,res,fail){
  try{
  const {value:user,tag}=await read(path)
  if(user&&(!user.sentAt||start-user.sentAt>=60000)){
- const token=random()
- user.resetHash=hash(token);user.resetUntil=start+900000;user.sentAt=start
+ const recent=(user.mailTimes||[]).filter(t=>start-t<3600000)
+ if(recent.length<5){
+ const code=String(randomInt(1000000)).padStart(6,'0')
+ const salt=random()
+ user.otp={salt,digest:(await digest(code,salt)).toString('hex'),expires:start+600000,tries:5}
+ user.sentAt=start;user.mailTimes=[...recent,start]
  await write(path,user,tag)
- const link='https://ledgerleaf-books.vercel.app/#reset='+uid+'.'+token
- const response=await fetch('https://api.resend.com/emails',{
- method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
- headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json'},
- body:JSON.stringify({from:process.env.RESEND_FROM,to:[address],subject:'Reset your Ledgerleaf password',
- text:'Open this link to choose a new Ledgerleaf password. It expires in 15 minutes and works once.\n\n'+link+'\n\nIf you did not request a reset, ignore this message.'})})
- if(!response.ok)console.error('Resend rejected reset email',response.status)
+ const transport=nodemailer.createTransport({
+ host:'smtp.gmail.com',port:465,secure:true,auth:{user:sender(),pass:appPassword()},
+ connectionTimeout:7000,greetingTimeout:7000,socketTimeout:10000,
+ disableFileAccess:true,disableUrlAccess:true
+ })
+ await transport.sendMail({
+ from:{name:'Ledgerleaf',address:sender()},to:[{address}],
+ subject:'Your Ledgerleaf password reset code',
+ text:'Your Ledgerleaf password reset code is '+code+'. It expires in 10 minutes and works once. Never share this code. If you did not request a password reset, ignore this message.'
+ })
  }
- }catch{console.error('Reset dispatch failed')}
+ }
+ }catch(e){console.error('Gmail reset dispatch failed',e.code||'dispatch error')}
  await new Promise(done=>setTimeout(done,Math.max(0,1800-(Date.now()-start))))
  return res.json({ok:true})
 }
@@ -49,12 +60,20 @@ async function authenticate(req,res,fail){
  const now=Date.now()
  if(action==='mailStatus')return res.json({ready:mailReady()})
  if(action==='forgot')return forgot(email,res,fail)
- if(action==='emailReset'){
- const match=str(req.body.link)&&req.body.link.match(/^([0-9a-f]{64})\.([0-9a-f]{64})$/)
- if(!match||!str(password)||password.length<12||password.length>256)return fail(400,'Check your link and use a password of 12–256 characters.')
- const path='accounts/'+match[1]+'.json'
+ if(action==='otpReset'){
+ const code=req.body.otp
+ if(!mailReady()||!str(email)||email.length>254||!str(code)||!/^\d{6}$/.test(code)||!str(password)||password.length<12||password.length>256)return fail(400,'Enter six digits and a password of 12–256 characters.')
+ const path='accounts/'+hash(email.trim().toLowerCase())+'.json'
  const {value:user,tag}=await read(path)
- if(!user||!user.resetHash||!(user.resetUntil>now)||!timingSafeEqual(Buffer.from(hash(match[2])),Buffer.from(user.resetHash)))return fail(400,'Link expired or already used. Request another link.')
+ const otp=user?.otp
+ const invalid=()=>fail(400,'Code invalid or expired. Try again or request a new code.')
+ if(!otp||otp.expires<=now||otp.tries<1)return invalid()
+ if(!timingSafeEqual(await digest(code,otp.salt),Buffer.from(otp.digest,'hex'))){
+ if(--otp.tries===0)delete user.otp
+ await write(path,user,tag)
+ return invalid()
+ }
+ delete user.otp
  user.salt=random();user.password=(await digest(password,user.salt)).toString('hex')
  user.sessions={};user.failed=0;user.lock=0
  delete user.resetHash;delete user.resetUntil;delete user.recovery
@@ -103,7 +122,7 @@ async function authenticate(req,res,fail){
  }
  if(action!=='login'){
  if(!mailReady()){code=random().slice(0,32);user.recovery=hash(code)}
- delete user.resetHash;delete user.resetUntil;user.salt=random()
+ delete user.otp;delete user.resetHash;delete user.resetUntil;user.salt=random()
  user.password=(await digest(password,user.salt)).toString('hex')
  user.sessions={}
  }
