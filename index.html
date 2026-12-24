@@ -26,35 +26,59 @@ document.querySelectorAll('main button').forEach(b=>{if(/^(Edit|↙|↗|Manage|\
 $('localnote').textContent=session?'Cloud limit 3.5 MB per workspace, including encoded receipts. Backups include receipts.':'Clearing browser data deletes local books. Save backups regularly.'
 }
 async function request(s,action='read',extra={}){
-let r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:s.key,workspace:s.owner,version:s.version,action,...extra})})
-if(r.status===403&&s===session&&action==='read')location.reload()
+let r=await fetch('/api/cloud',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({workspace:s.owner,version:s.version,action,...extra})})
+if((r.status===401||r.status===403)&&session&&s===session)location.reload()
 if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Cloud unavailable or file too large')
 let result=await r.json();if(!r.ok)throw Error(result.error);return result
 }
-function install(key,result){
-session={key,...result};data=structuredClone(result.data)||[fresh('My business')];if(!data[i])i=0;if(!business().books[j])j=0;refresh()
+function install(_,result){
+session={...result};data=structuredClone(result.data)||[fresh('My business')];if(!data[i])i=0;if(!business().books[j])j=0;refresh()
 }
 async function sync(action,extra){
 if(busy)return
 busy=true;document.body.inert=true;status()
-try{let result=await request(session,action,extra);install(session.key,result)}
+try{let result=await request(session,action,extra);install(null,result)}
 catch(e){data=structuredClone(session.data)||[fresh('My business')];i=j=0;refresh();alert('Change not confirmed. '+e.message)}
 finally{busy=false;document.body.inert=false;status()}
 }
 function account(){
-if(!session){
-openForm('<h2>Cloud workspace</h2><button type="button" onclick="generateKey()">Generate new account key</button><p>Save the secret key in a password manager before signing in. It is the only way to recover your account. Never share it.</p><label>Secret key<input type="password" required autocomplete="off" spellcheck="false" id="secret"></label><label>Workspace ID (leave blank for your own)<input id="workspace"></label><button type="button" class="primary" onclick="login()">Sign in</button><p id="error"></p>');return}
+if(!session)return authForm()
 let team=session.role==='owner'?'<h3>Team access</h3><p>Share your workspace ID with members. Access covers every business and receipt.</p>'+Object.entries(session.members).map(([id,r])=>'<p>'+id+' · '+r+'</p>').join('')+'<label>Member ID<input id="member"></label><select id="role"><option>viewer</option><option>editor</option><option>remove</option></select> <button type="button" onclick="team()">Apply</button><p><button type="button" onclick="importLocal()">Import local businesses</button></p>':''
-openForm('<h2>Workspace · '+session.role+'</h2><p>Your member ID<br>'+session.id+'</p><p>Workspace ID<br>'+session.owner+'</p>'+team+'<p><button type="button" onclick="location.reload()">Sign out</button></p>')
+openForm('<h2>Workspace · '+session.role+'</h2><p>Your member ID<br>'+session.id+'</p><p>Workspace ID<br>'+session.owner+'</p>'+team+'<p><button type="button" onclick="logout()">Sign out</button></p>')
 }
-function generateKey(){$('secret').type='text';$('secret').value='ll_'+Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');$('secret').select()}
-async function login(){
-let key=$('secret').value.trim(),owner=$('workspace').value.trim()
-try{let result=await request({key,owner});i=j=0;install(key,result);reset();$('secret').value='';$('modal').close()}catch(e){$('error').textContent=e.message}}
+function authForm(mode='login'){
+const signup=mode==='signup',resetting=mode==='reset'
+const title=signup?'Create account':resetting?'Reset password':'Sign in'
+openForm('<h2>'+title+'</h2><label>Email<input type="email" required autocomplete="username" id="email"></label>'+
+(resetting?'<p>Enter the single-use recovery code you saved when you created your account or last reset your password.</p><label>Recovery code<input required id="recovery" autocomplete="off"></label>':'')+
+'<label>'+(resetting?'New password':'Password')+'<input type="password" required minlength="12" maxlength="256" placeholder="At least 12 characters" autocomplete="'+(mode==='login'?'current-password':'new-password')+'" id="password"></label>'+
+(signup?'<details><summary>Move an existing key-based account</summary><p>Enter your original key now to keep your books and member ID. Leave blank for a new workspace.</p><label>Original key<input type="password" autocomplete="off" id="legacy"></label></details>':mode==='login'?'<details><summary>Open a shared workspace</summary><label>Workspace ID<input id="workspace"></label></details>':'')+
+'<p id="error" role="alert" class="out"></p><button class="primary" id="submitAuth">'+title+'</button><p>'+(mode==='login'?'<button type="button" id="signup">Create account</button> <button type="button" id="forgot">Forgot password?</button>':'<button type="button" id="back">Back to sign in</button>')+'</p>')
+if(mode==='login'){$('signup').onclick=()=>authForm('signup');$('forgot').onclick=()=>authForm('reset')}
+else $('back').onclick=()=>authForm()
+$('form').onsubmit=async e=>{
+e.preventDefault()
+let owner=$('workspace')?.value.trim()||''
+let btn=$('submitAuth');btn.disabled=true
+try{
+let result=await request({},mode,{email:$('email').value.trim(),password:$('password').value,recovery:$('recovery')?.value,legacy:$('legacy')?.value.trim()})
+$('form').reset()
+if(result.recovery){
+openForm('<h2>Save your recovery code</h2><p>Store this code in a password manager. You need it if you forget your password. It works once and replaces any earlier code. No email will be sent.</p><p><code id="code">'+esc(result.recovery)+'</code></p><button type="button" id="continue">I saved my code · Continue</button><p id="error"></p>')
+$('continue').onclick=()=>enter('')
+}else await enter(owner)
+}catch(err){if($('error'))$('error').textContent=err.message}finally{btn.disabled=false}
+}
+}
+async function enter(owner){
+try{let result=await request({owner});i=j=0;install(null,result);reset();$('modal').close()}
+catch(err){if($('error'))$('error').textContent=err.message}
+}
+async function logout(){try{await request({},'logout');location.reload()}catch(e){alert(e.message)}}
 function team(){let member=$('member').value.trim(),role=$('role').value;$('modal').close();sync('team',{member,role})}
 function importLocal(){if(!localStorage.ledgerleaf)return alert('No saved local books');if(confirm('Append this browser’s local businesses to the cloud workspace?')){$('modal').close();persist([...(session.data||[]),...JSON.parse(localStorage.ledgerleaf)]);refresh()}}
 setInterval(async()=>{if(!session||busy||document.hidden||$('modal').open)return
-let s=session;try{let result=await request(s);if(session===s&&!busy&&!$('modal').open){if(result.version!==s.version)install(s.key,result);status()}}catch{$('status').textContent='Sync unavailable'}},30000)
+let s=session;try{let result=await request(s);if(session===s&&!busy&&!$('modal').open){if(result.version!==s.version)install(null,result);status()}}catch{$('status').textContent='Sync unavailable'}},30000)
 let receipt=''
 async function attach(input){let file=input.files[0];if(!file)return
 if(file.size>700000||!['image/png','image/jpeg','image/webp','application/pdf'].includes(file.type)){input.value='';return alert('Choose a PNG, JPEG, WebP or PDF up to 700 KB')}
