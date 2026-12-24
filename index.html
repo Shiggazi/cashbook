@@ -18,7 +18,7 @@ const currency=()=>book().currency||'INR'
 function unit(){return 10**new Intl.NumberFormat('en',{style:'currency',currency:currency()}).resolvedOptions().maximumFractionDigits}
 function money(n){return new Intl.NumberFormat(currency()==='INR'?'en-IN':'en-US',{style:'currency',currency:currency(),currencyDisplay:'code'}).format(n/unit())}
 function currencyMenu(code){return '<label>Currency<select name="currency">'+Intl.supportedValuesOf('currency').map(c=>'<option '+(c===code?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'}
-function createBook(){openForm('<h2>New book</h2><label>Name<input required name="name"></label>'+currencyMenu(currency()),f=>{j=business().books.push({name:f.get('name'),currency:f.get('currency'),entries:[]})-1})}
+function createBook(){openForm('<h2>New book</h2><label>Name<input required name="name"></label>'+currencyMenu("USD"),f=>{j=business().books.push({name:f.get('name'),currency:f.get('currency'),entries:[]})-1})}
 function status(){
 $('status').textContent=busy?'Syncing…':session?'Cloud · '+session.role:'Only on this device'
 $('account').textContent=session?'Workspace':'Sign in / Create account'
@@ -115,7 +115,7 @@ reader.onload=()=>{if(input.isConnected){receipt=reader.result;$('receiptStatus'
 function downloadReceipt(k){let r=entries()[k].receipt;if(typeof r!=='string'||!/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(r))return alert('Invalid attachment')
 let a=document.createElement('a');a.href=r;a.download='receipt.'+r.split(';')[0].split('/')[1];a.click()}
 
-const fresh=name=>({name,books:[{name:'Main book',entries:[]}]})
+const fresh=name=>({name,books:[{name:'Main book',currency:'USD',entries:[]}]})
 let data=JSON.parse(localStorage.ledgerleaf||'null')||[fresh('My business')],i=0,j=0,shown=[]
 const business=()=>data[i],book=()=>business().books[j],entries=()=>book().entries
 function persist(next=data){if(session){data=next;sync("save",{data});return true}try{localStorage.ledgerleaf=JSON.stringify(next);data=next;return true}catch{alert('Unable to save. Browser storage may be full.');location.reload();return false}}
@@ -128,7 +128,7 @@ render()}
 function reset(){for(let el of document.querySelectorAll('#filters input,#filters select'))el.value='';refresh()}
 $('business').onchange=e=>{i=+e.target.value;j=0;reset()};$('book').onchange=e=>{j=+e.target.value;reset()}
 $('filters').oninput=()=>render()
-function add(b){let name=prompt(b?'Business name':'Book name')?.trim();if(!name)return;if(b){i=data.push(fresh(name))-1;j=0}else j=business().books.push({name,entries:[]})-1;persist();reset()}
+function add(b){let name=prompt(b?'Business name':'Book name')?.trim();if(!name)return;if(b){i=data.push(fresh(name))-1;j=0}else j=business().books.push({name,currency:"USD",entries:[]})-1;persist();reset()}
 function openForm(html,submit){$('form').innerHTML=html+'<div class="row"><button type="button" onclick="$(\'modal\').close()">Close</button>'+(submit?'<button class="primary">Save</button>':'')+'</div>';$('form').onsubmit=e=>{e.preventDefault();if(submit&&submit(new FormData(e.target))!==false){persist();$('modal').close();refresh()}};$('modal').showModal()}
 function manage(b){let obj=b?business():book();openForm('<h2>Manage '+(b?'business':'book')+'</h2><label>Name<input required name="name" value="'+esc(obj.name)+'"></label>'+(!b&&!entries().length?currencyMenu(currency()):'')+'<p><button type="button" class="out" onclick="removeGroup('+b+')">Delete permanently</button></p>',f=>{if(!f.get('name').trim())return false;obj.name=f.get('name').trim();if(f.has('currency'))obj.currency=f.get('currency')})}
 function removeGroup(b){let a=b?data:business().books;if(a.length===1)return alert('Keep at least one '+(b?'business':'book'));if(confirm('Delete this '+(b?'business':'book')+' and every entry inside it permanently?')){a.splice(b?i:j,1);if(b)i=0;j=0;persist();$('modal').close();reset()}}
