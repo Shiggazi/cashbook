@@ -46,6 +46,27 @@ if(!session)return authForm()
 let team=session.role==='owner'?'<h3>Team access</h3><p>Share your workspace ID with members. Access covers every business and receipt.</p>'+Object.entries(session.members).map(([id,r])=>'<p>'+id+' · '+r+'</p>').join('')+'<label>Member ID<input id="member"></label><select id="role"><option>viewer</option><option>editor</option><option>remove</option></select> <button type="button" onclick="team()">Apply</button><p><button type="button" onclick="importLocal()">Import local businesses</button></p>':''
 openForm('<h2>Workspace · '+session.role+'</h2><p>Your member ID<br>'+session.id+'</p><p>Workspace ID<br>'+session.owner+'</p>'+team+'<p><button type="button" onclick="logout()">Sign out</button></p>')
 }
+function resetByEmail(link=''){
+const change=!!link
+openForm('<h2>'+(change?'Choose a new password':'Forgot password?')+'</h2>'+
+(change?'<label>New password<input type="password" id="newPass" autocomplete="new-password" minlength="12" maxlength="256" required placeholder="At least 12 characters"></label><label>Confirm password<input type="password" id="confirmPass" autocomplete="new-password" required></label>':'<p>Enter the email you use for Ledgerleaf.</p><label>Email<input type="email" required autocomplete="email" id="resetEmail"></label>')+
+'<p role="alert" class="out" id="mailError"></p><button class="primary" id="sendReset">'+(change?'Update password':'Email reset link')+'</button> <button type="button" id="toLogin">Back to sign in</button>')
+$('toLogin').onclick=()=>authForm()
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ const btn=$('sendReset'),err=$('mailError')
+ if(change&&$('newPass').value!==$('confirmPass').value){err.textContent='Passwords must match.';return}
+ btn.disabled=true
+ try{
+ const email=$('resetEmail')?.value.trim()
+ const r=await request({},change?'emailReset':'forgot',change?{link,password:$('newPass').value}:{email})
+ if(!btn.isConnected)return
+ if(r.fallback){authForm('reset');$('email').value=email;$('error').textContent='Email delivery is not configured yet. Use your saved recovery code.';return}
+ openForm('<h2>'+(change?'Password updated':'Check your inbox')+'</h2><p>'+(change?'Sign in with your new password. All previous sessions have ended.':'If an account matches that address, look for a single-use link valid for 15 minutes. Check spam or retry after a minute.')+'</p><button type="button" id="returnLogin">Sign in</button>')
+ $('returnLogin').onclick=()=>authForm()
+ }catch(e){err.textContent=e.message}finally{btn.disabled=false}
+}
+}
 function authForm(mode='login'){
 const signup=mode==='signup',resetting=mode==='reset'
 const title=signup?'Create account':resetting?'Reset password':'Sign in'
@@ -54,7 +75,7 @@ openForm('<h2>'+title+'</h2><label>Email<input type="email" required autocomplet
 '<label>'+(resetting?'New password':'Password')+'<input type="password" required minlength="12" maxlength="256" placeholder="At least 12 characters" autocomplete="'+(mode==='login'?'current-password':'new-password')+'" id="password"></label>'+
 (signup?'<details><summary>Move an existing key-based account</summary><p>Enter your original key now to keep your books and member ID. Leave blank for a new workspace.</p><label>Original key<input type="password" autocomplete="off" id="legacy"></label></details>':mode==='login'?'<details><summary>Open a shared workspace</summary><label>Workspace ID<input id="workspace"></label></details>':'')+
 '<p id="error" role="alert" class="out"></p><button class="primary" id="submitAuth">'+title+'</button><p>'+(mode==='login'?'<button type="button" id="signup">Create account</button> <button type="button" id="forgot">Forgot password?</button>':'<button type="button" id="back">Back to sign in</button>')+'</p>')
-if(mode==='login'){$('signup').onclick=()=>authForm('signup');$('forgot').onclick=()=>authForm('reset')}
+if(mode==='login'){$('signup').onclick=()=>authForm('signup');$('forgot').onclick=async()=>{const btn=$('forgot');try{const r=await request({},'mailStatus');if(btn.isConnected)r.ready?resetByEmail():authForm('reset')}catch(e){$('error').textContent=e.message}}}
 else $('back').onclick=()=>authForm()
 $('form').onsubmit=async e=>{
 e.preventDefault()
@@ -126,4 +147,9 @@ $('restore').onchange=async ev=>{try{let a=JSON.parse(await ev.target.files[0].t
 if(!list(a)||!a.every(b=>str(b.name)&&list(b.books)&&b.books.every(t=>str(t.name)&&(!t.currency||Intl.supportedValuesOf('currency').includes(t.currency))&&Array.isArray(t.entries)&&t.entries.every(e=>Number.isSafeInteger(e.amount)&&e.amount&&str(e.date)&&/^\d{4}-\d\d-\d\d$/.test(e.date)&&['party','note','category','mode'].every(k=>str(e[k]))))))throw Error()
 if(confirm('Replace all local books with this backup?')&&persist(a)){i=j=0;reset()}}catch{alert('Invalid Ledgerleaf backup')}ev.target.value=''}
 refresh()
+if(location.hash.startsWith('#reset=')){
+ const link=location.hash.slice(7)
+ history.replaceState(null,'',location.pathname)
+ resetByEmail(link)
+}
 </script></html>
